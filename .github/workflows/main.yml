@@ -1,0 +1,56 @@
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.0.0
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          password: ${{ secrets.SERVER_PASSWORD }}
+          port: ${{ secrets.SSH_PORT }}
+
+          script: |
+            set -e
+
+            APP_DIR="/home/pli/l2l"
+            REPO_URL="https://github.com/portlinksindia/WEBSITE_PLI.git"
+
+            mkdir -p $APP_DIR
+            cd $APP_DIR
+
+            if [ ! -d ".git" ]; then
+              git clone $REPO_URL .
+            else
+              git fetch origin
+              git reset --hard origin/main
+            fi
+
+            echo "===== FRONTEND BUILD ====="
+            cd frontend
+            rm -rf .next
+            npm install
+            npm run build
+
+            echo "===== BACKEND INSTALL ====="
+            cd ../backend
+            npm install
+
+            echo "===== ADMIN BUILD ====="
+            cd ../admin
+            rm -rf .next
+            npm install
+            npm run build
+
+            echo "===== RESTART SERVICES ====="
+            sudo systemctl restart l2lf
+            sudo systemctl restart l2lb
+            sudo systemctl restart l2la
+
+            echo "===== DONE ====="
